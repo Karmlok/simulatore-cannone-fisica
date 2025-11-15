@@ -1,11 +1,70 @@
-// Variabili globali
+// Configurazione e costanti
+const CONFIG = {
+    MARGINE_CANVAS: 50,
+    NUMERO_PUNTI_TRAIETTORIA: 50,
+    SCALA_RIDUZIONE: 0.8,
+    RAGGIO_PROIETTILE: 12,
+    RAGGIO_PUNTO_MAX: 6,
+    COLORI_TRACCE: ['#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7', '#DDA0DD', '#98D8C8', '#F7DC6F', '#BB8FCE', '#85C1E9'],
+    GRAVITA: 9.81
+};
+
+// Variabili globali (gestione stato applicazione)
 let animazioneId = null;
 let datiTraiettoria = null;
 let indiceAnimazione = 0;
 let animazioneInPausa = false;
 let lanci = []; // Array per conservare tutti i lanci
-let coloriTracce = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7', '#DDA0DD', '#98D8C8', '#F7DC6F', '#BB8FCE', '#85C1E9'];
 let velocitaAnimazione = 3;
+
+// ===== FUNZIONI HELPER =====
+
+/**
+ * Calcola i parametri di scala per il disegno sul canvas
+ * @returns {Object} Oggetto con margine, scala, gittataMax, altezzaMax
+ */
+function calcolaParametriScala() {
+    const canvas = document.getElementById('canvas');
+
+    if (lanci.length === 0) {
+        return {
+            margine: CONFIG.MARGINE_CANVAS,
+            scala: 1,
+            gittataMax: 100,
+            altezzaMax: 50
+        };
+    }
+
+    const gittataMax = Math.max(...lanci.map(l => l.gittata));
+    const altezzaMax = Math.max(...lanci.map(l => l.altezza_max));
+
+    const larghezzaDisegno = canvas.width - 2 * CONFIG.MARGINE_CANVAS;
+    const altezzaDisegno = canvas.height - 2 * CONFIG.MARGINE_CANVAS;
+
+    const scalaX = larghezzaDisegno / gittataMax;
+    const scalaY = altezzaDisegno / altezzaMax;
+    const scala = Math.min(scalaX, scalaY) * CONFIG.SCALA_RIDUZIONE;
+
+    return {
+        margine: CONFIG.MARGINE_CANVAS,
+        scala,
+        gittataMax,
+        altezzaMax
+    };
+}
+
+/**
+ * Gestisce errori di rete e mostra messaggi appropriati
+ * @param {Error} error - L'errore da gestire
+ * @param {string} contesto - Contesto dell'errore
+ */
+function gestisciErrore(error, contesto = '') {
+    console.error(`Errore ${contesto}:`, error);
+    const messaggio = contesto ? `Errore ${contesto}` : 'Si è verificato un errore';
+    alert(`${messaggio}: ${error.message || 'Errore sconosciuto'}`);
+}
+
+// ===== EVENT LISTENERS =====
 
 // Event listeners per gli slider
 document.getElementById('velocita').addEventListener('input', function() {
@@ -59,7 +118,7 @@ function calcolaTraiettoria() {
             document.getElementById('altezza').textContent = data.altezza_max + ' m';
             
             // Assegna colore alla traccia
-            data.colore = coloriTracce[lanci.length % coloriTracce.length];
+            data.colore = CONFIG.COLORI_TRACCE[lanci.length % CONFIG.COLORI_TRACCE.length];
             
             // Aggiunge il lancio all'array
             lanci.push(data);
@@ -84,8 +143,7 @@ function calcolaTraiettoria() {
         }
     })
     .catch(error => {
-        console.error('Errore:', error);
-        alert('Errore di connessione al server!');
+        gestisciErrore(error, 'nella comunicazione con il server');
     })
     .finally(() => {
         // Ripristina il pulsante
@@ -144,23 +202,14 @@ function toggleAnimazione() {
 function disegnaTutteLeTraiettorie() {
     const canvas = document.getElementById('canvas');
     const ctx = canvas.getContext('2d');
-    
+
     // Pulisce il canvas
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    
+
     if (lanci.length === 0) return;
-    
+
     // Calcola scala basata su tutti i lanci
-    let gittataMax = Math.max(...lanci.map(l => l.gittata));
-    let altezzaMax = Math.max(...lanci.map(l => l.altezza_max));
-    
-    const margine = 50;
-    const larghezzaDisegno = canvas.width - 2 * margine;
-    const altezzaDisegno = canvas.height - 2 * margine;
-    
-    const scalaX = larghezzaDisegno / gittataMax;
-    const scalaY = altezzaDisegno / altezzaMax;
-    const scala = Math.min(scalaX, scalaY) * 0.8;
+    const { margine, scala, gittataMax, altezzaMax } = calcolaParametriScala();
     
     // Disegna il suolo
     ctx.strokeStyle = '#8B4513';
@@ -216,7 +265,7 @@ function disegnaTraiettoriaSingola(ctx, lancio, margine, scala, canvasHeight) {
     
     ctx.fillStyle = lancio.colore;
     ctx.beginPath();
-    ctx.arc(xMax, yMax, 6, 0, 2 * Math.PI);
+    ctx.arc(xMax, yMax, CONFIG.RAGGIO_PUNTO_MAX, 0, 2 * Math.PI);
     ctx.fill();
     
     // Bordo nero per il punto massimo
@@ -357,17 +406,9 @@ function avviaAnimazioneProiettile(data) {
             const puntoAttuale = data.punti_traiettoria[indiceAnimazione];
             const canvas = document.getElementById('canvas');
             const ctx = canvas.getContext('2d');
-            
+
             // Calcola posizione del proiettile
-            const margine = 50;
-            let gittataMax = Math.max(...lanci.map(l => l.gittata));
-            let altezzaMax = Math.max(...lanci.map(l => l.altezza_max));
-            
-            const larghezzaDisegno = canvas.width - 2 * margine;
-            const altezzaDisegno = canvas.height - 2 * margine;
-            const scalaX = larghezzaDisegno / gittataMax;
-            const scalaY = altezzaDisegno / altezzaMax;
-            const scala = Math.min(scalaX, scalaY) * 0.8;
+            const { margine, scala } = calcolaParametriScala();
             
             const xProiettile = margine + puntoAttuale.x * scala;
             const yProiettile = canvas.height - margine - puntoAttuale.y * scala;
@@ -382,14 +423,21 @@ function avviaAnimazioneProiettile(data) {
             ctx.shadowOffsetY = 3;
             
             // Corpo del proiettile (sfera metallica)
-            const gradiente = ctx.createRadialGradient(xProiettile - 3, yProiettile - 3, 0, xProiettile, yProiettile, 12);
+            const gradiente = ctx.createRadialGradient(
+                xProiettile - 3,
+                yProiettile - 3,
+                0,
+                xProiettile,
+                yProiettile,
+                CONFIG.RAGGIO_PROIETTILE
+            );
             gradiente.addColorStop(0, '#FFD700');
             gradiente.addColorStop(0.7, '#FFA500');
             gradiente.addColorStop(1, '#FF8C00');
-            
+
             ctx.fillStyle = gradiente;
             ctx.beginPath();
-            ctx.arc(xProiettile, yProiettile, 12, 0, 2 * Math.PI);
+            ctx.arc(xProiettile, yProiettile, CONFIG.RAGGIO_PROIETTILE, 0, 2 * Math.PI);
             ctx.fill();
             
             // Bordo del proiettile
@@ -474,7 +522,7 @@ function disegnaPannelloInfo(ctx, puntoAttuale, data) {
     
     // Velocità istantanea
     const vx = data.componenti_velocita.vx;
-    const vy_attuale = data.componenti_velocita.vy - 9.81 * puntoAttuale.tempo;
+    const vy_attuale = data.componenti_velocita.vy - CONFIG.GRAVITA * puntoAttuale.tempo;
     const v_totale = Math.sqrt(vx * vx + vy_attuale * vy_attuale);
     
     ctx.fillText(`🚀 Velocità: ${v_totale.toFixed(1)}m/s`, 20, 95);
@@ -485,17 +533,9 @@ function disegnaPannelloInfo(ctx, puntoAttuale, data) {
 function mostraEffettoImpatto(data) {
     const canvas = document.getElementById('canvas');
     const ctx = canvas.getContext('2d');
-    
+
     // Calcola posizione impatto
-    const margine = 50;
-    let gittataMax = Math.max(...lanci.map(l => l.gittata));
-    let altezzaMax = Math.max(...lanci.map(l => l.altezza_max));
-    
-    const larghezzaDisegno = canvas.width - 2 * margine;
-    const altezzaDisegno = canvas.height - 2 * margine;
-    const scalaX = larghezzaDisegno / gittataMax;
-    const scalaY = altezzaDisegno / altezzaMax;
-    const scala = Math.min(scalaX, scalaY) * 0.8;
+    const { margine, scala } = calcolaParametriScala();
     
     const xImpatto = margine + data.gittata * scala;
     const yImpatto = canvas.height - margine;
@@ -586,8 +626,7 @@ function esportaExcel() {
         alert('File Excel esportato con successo!');
     })
     .catch(error => {
-        console.error('Errore:', error);
-        alert('Errore nell\'esportazione del file!');
+        gestisciErrore(error, 'nell\'esportazione del file');
     });
 }
 
